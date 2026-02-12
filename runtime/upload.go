@@ -8,6 +8,8 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -52,6 +54,10 @@ var UploadScalar = graphql.NewScalar(graphql.ScalarConfig{
 // maxUploadMemory is the maximum memory (in bytes) used for buffering
 // uploaded files in memory before spilling to disk. 32 MiB default.
 const maxUploadMemory int64 = 32 << 20
+
+// DefaultUploadDir is the default directory where uploaded files are saved
+// when using SaveUpload without a custom path.
+const DefaultUploadDir = "./uploads"
 
 // parseMultipartRequest implements the GraphQL multipart request spec
 // (https://github.com/jaydenseric/graphql-multipart-request-spec).
@@ -240,4 +246,53 @@ func ReadUpload(u *Upload) ([]byte, error) {
 	}
 	defer u.File.Close() // nolint: errcheck
 	return io.ReadAll(u.File)
+}
+
+// SaveUpload persists an uploaded file to the given directory and returns
+// the full path of the saved file. If dir is empty, DefaultUploadDir is
+// used. The directory is created automatically if it does not exist.
+//
+// The file is saved using its original filename from the multipart header.
+// After saving, the multipart file handle is closed automatically.
+func SaveUpload(u *Upload, dir string) (string, error) {
+	if u == nil || u.File == nil {
+		return "", errors.New("upload is nil")
+	}
+
+	if dir == "" {
+		dir = DefaultUploadDir
+	}
+
+	// Ensure the upload directory exists.
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("failed to create upload directory %q: %w", dir, err)
+	}
+
+	// Use the original filename; strip any directory components for safety.
+	filename := filepath.Base(u.Header.Filename)
+	if filename == "" || filename == "." || filename == string(os.PathSeparator) {
+		return "", errors.New("uploaded file has no valid filename")
+	}
+
+	dstPath := filepath.Join(dir, filename)
+
+	dst, err := os.Create(dstPath) // nolint: gosec
+	if err != nil {
+		return "", fmt.Errorf("failed to create file %q: %w", dstPath, err)
+	}
+	defer dst.Close() // nolint: errcheck
+
+	// Rewind the source in case it was partially read before.
+	if seeker, ok := u.File.(io.Seeker); ok {
+		_, _ = seeker.Seek(0, io.SeekStart)
+	}
+
+	if _, err := io.Copy(dst, u.File); err != nil {
+		return "", fmt.Errorf("failed to write uploaded file: %w", err)
+	}
+
+	// Close the multipart handle now that we are done.
+	u.File.Close() // nolint: errcheck
+
+	return dstPath, nil
 }

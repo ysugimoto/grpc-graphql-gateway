@@ -7,6 +7,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -347,5 +349,62 @@ func TestReadUpload_Success(t *testing.T) {
 
 func TestReadUpload_Nil(t *testing.T) {
 	_, err := ReadUpload(nil)
+	require.Error(t, err)
+}
+
+// ─── SaveUpload ──────────────────────────────────────────────────────────────
+
+func TestSaveUpload_Success(t *testing.T) {
+	content := []byte("saved file content")
+	operations := `{"query":"mutation($f: Upload!) { upload(file: $f) { ok } }","variables":{"f":null}}`
+	mapField := `{"0": ["variables.f"]}`
+
+	req := buildMultipartRequest(t, operations, mapField, map[string][]byte{
+		"0": content,
+	})
+
+	gqlReq, err := parseMultipartRequest(req)
+	require.NoError(t, err)
+
+	u := gqlReq.Variables["f"].(*Upload)
+
+	// Use a temp directory so we don't pollute the project.
+	dir := t.TempDir()
+	savedPath, err := SaveUpload(u, dir)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(dir, "0.txt"), savedPath)
+
+	// Verify the file was actually written to disk.
+	data, err := os.ReadFile(savedPath)
+	require.NoError(t, err)
+	assert.Equal(t, content, data)
+}
+
+func TestSaveUpload_DefaultDir(t *testing.T) {
+	content := []byte("default dir test")
+	operations := `{"query":"mutation($f: Upload!) { upload(file: $f) { ok } }","variables":{"f":null}}`
+	mapField := `{"0": ["variables.f"]}`
+
+	req := buildMultipartRequest(t, operations, mapField, map[string][]byte{
+		"0": content,
+	})
+
+	gqlReq, err := parseMultipartRequest(req)
+	require.NoError(t, err)
+
+	u := gqlReq.Variables["f"].(*Upload)
+
+	// Pass empty string to trigger the DefaultUploadDir fallback.
+	savedPath, err := SaveUpload(u, "")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(DefaultUploadDir, "0.txt"), savedPath)
+
+	// Clean up.
+	_ = os.Remove(savedPath)
+	_ = os.Remove(DefaultUploadDir)
+}
+
+func TestSaveUpload_Nil(t *testing.T) {
+	_, err := SaveUpload(nil, t.TempDir())
 	require.Error(t, err)
 }

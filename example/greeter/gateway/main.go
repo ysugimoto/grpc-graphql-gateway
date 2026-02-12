@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/graphql-go/graphql"
 	"github.com/ysugimoto/grpc-graphql-gateway/example/greeter/greeter"
@@ -98,10 +99,17 @@ func (h *uploadAwareHandler) GetMutations(conn *grpc.ClientConn) graphql.Fields 
 					return nil, fmt.Errorf("expected *runtime.Upload for 'file', got %T", p.Args["file"])
 				}
 
-				// Read the entire file into memory.
-				data, err := runtime.ReadUpload(upload)
+				// Save the uploaded file to the ./uploads directory.
+				savedPath, err := runtime.SaveUpload(upload, runtime.DefaultUploadDir)
 				if err != nil {
-					return nil, fmt.Errorf("failed to read uploaded file: %w", err)
+					return nil, fmt.Errorf("failed to save uploaded file: %w", err)
+				}
+				log.Printf("File saved to: %s", savedPath)
+
+				// Read the saved file so we can still forward bytes to gRPC.
+				data, err := os.ReadFile(savedPath)
+				if err != nil {
+					return nil, fmt.Errorf("failed to read saved file: %w", err)
 				}
 
 				// Build the gRPC request and forward to the backend.
