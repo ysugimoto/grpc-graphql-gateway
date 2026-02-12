@@ -219,6 +219,11 @@ func (s *ServeMux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Ensure any uploaded file handles are closed after the request is done.
+	if req.Variables != nil {
+		defer CloseUploads(req.Variables)
+	}
+
 	result := graphql.Do(
 		graphql.Params{
 			Schema:         schema,

@@ -16,8 +16,15 @@ type GraphqlRequest struct {
 	OperationName string                 `json:"operationName"`
 }
 
-// ParseRequest parses graphql query and variables from each request methods
+// ParseRequest parses graphql query and variables from each request methods.
+// It transparently supports the GraphQL multipart request spec (Apollo Upload)
+// when the incoming Content-Type is multipart/form-data.
 func parseRequest(r *http.Request) (*GraphqlRequest, error) {
+	// Handle multipart/form-data (Apollo Upload) requests.
+	if r.Method == http.MethodPost && isMultipartRequest(r) {
+		return parseMultipartRequest(r)
+	}
+
 	var body []byte
 
 	// Get request body

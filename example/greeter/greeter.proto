@@ -33,6 +33,13 @@ service Greeter {
       name: "streamHello";
     };
   }
+
+  rpc UploadFile (UploadFileRequest) returns (UploadFileResponse) {
+    option (graphql.schema) = {
+      type: MUTATION
+      name: "uploadFile"
+    };
+  }
 }
 
 message HelloRequest {
@@ -51,4 +58,17 @@ message GoodbyeRequest {
 
 message GoodbyeReply {
   string message = 1;
+}
+
+message UploadFileRequest {
+  string filename     = 1 [(graphql.field) = {required: true}];
+  string content_type = 2;
+  bytes  content      = 3 [(graphql.field) = {required: true}];
+}
+
+message UploadFileResponse {
+  string filename     = 1;
+  string content_type = 2;
+  int64  size         = 3;
+  string message      = 4;
 }

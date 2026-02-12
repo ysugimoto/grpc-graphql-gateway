@@ -11,15 +11,62 @@ import (
 )
 
 var (
-	gql__type_HelloRequest    *graphql.Object      // message HelloRequest in greeter.proto
-	gql__type_HelloReply      *graphql.Object      // message HelloReply in greeter.proto
-	gql__type_GoodbyeRequest  *graphql.Object      // message GoodbyeRequest in greeter.proto
-	gql__type_GoodbyeReply    *graphql.Object      // message GoodbyeReply in greeter.proto
-	gql__input_HelloRequest   *graphql.InputObject // message HelloRequest in greeter.proto
-	gql__input_HelloReply     *graphql.InputObject // message HelloReply in greeter.proto
-	gql__input_GoodbyeRequest *graphql.InputObject // message GoodbyeRequest in greeter.proto
-	gql__input_GoodbyeReply   *graphql.InputObject // message GoodbyeReply in greeter.proto
+	gql__type_UploadFileResponse  *graphql.Object      // message UploadFileResponse in greeter.proto
+	gql__type_UploadFileRequest   *graphql.Object      // message UploadFileRequest in greeter.proto
+	gql__type_HelloRequest        *graphql.Object      // message HelloRequest in greeter.proto
+	gql__type_HelloReply          *graphql.Object      // message HelloReply in greeter.proto
+	gql__type_GoodbyeRequest      *graphql.Object      // message GoodbyeRequest in greeter.proto
+	gql__type_GoodbyeReply        *graphql.Object      // message GoodbyeReply in greeter.proto
+	gql__input_UploadFileResponse *graphql.InputObject // message UploadFileResponse in greeter.proto
+	gql__input_UploadFileRequest  *graphql.InputObject // message UploadFileRequest in greeter.proto
+	gql__input_HelloRequest       *graphql.InputObject // message HelloRequest in greeter.proto
+	gql__input_HelloReply         *graphql.InputObject // message HelloReply in greeter.proto
+	gql__input_GoodbyeRequest     *graphql.InputObject // message GoodbyeRequest in greeter.proto
+	gql__input_GoodbyeReply       *graphql.InputObject // message GoodbyeReply in greeter.proto
 )
+
+func Gql__type_UploadFileResponse() *graphql.Object {
+	if gql__type_UploadFileResponse == nil {
+		gql__type_UploadFileResponse = graphql.NewObject(graphql.ObjectConfig{
+			Name: "Greeter_Type_UploadFileResponse",
+			Fields: graphql.Fields{
+				"filename": &graphql.Field{
+					Type: graphql.String,
+				},
+				"content_type": &graphql.Field{
+					Type: graphql.String,
+				},
+				"size": &graphql.Field{
+					Type: graphql.Int,
+				},
+				"message": &graphql.Field{
+					Type: graphql.String,
+				},
+			},
+		})
+	}
+	return gql__type_UploadFileResponse
+}
+
+func Gql__type_UploadFileRequest() *graphql.Object {
+	if gql__type_UploadFileRequest == nil {
+		gql__type_UploadFileRequest = graphql.NewObject(graphql.ObjectConfig{
+			Name: "Greeter_Type_UploadFileRequest",
+			Fields: graphql.Fields{
+				"filename": &graphql.Field{
+					Type: graphql.NewNonNull(graphql.String),
+				},
+				"content_type": &graphql.Field{
+					Type: graphql.String,
+				},
+				"content": &graphql.Field{
+					Type: graphql.NewNonNull(graphql.String),
+				},
+			},
+		})
+	}
+	return gql__type_UploadFileRequest
+}
 
 func Gql__type_HelloRequest() *graphql.Object {
 	if gql__type_HelloRequest == nil {
@@ -77,6 +124,49 @@ func Gql__type_GoodbyeReply() *graphql.Object {
 		})
 	}
 	return gql__type_GoodbyeReply
+}
+
+func Gql__input_UploadFileResponse() *graphql.InputObject {
+	if gql__input_UploadFileResponse == nil {
+		gql__input_UploadFileResponse = graphql.NewInputObject(graphql.InputObjectConfig{
+			Name: "Greeter_Input_UploadFileResponse",
+			Fields: graphql.InputObjectConfigFieldMap{
+				"filename": &graphql.InputObjectFieldConfig{
+					Type: graphql.String,
+				},
+				"content_type": &graphql.InputObjectFieldConfig{
+					Type: graphql.String,
+				},
+				"size": &graphql.InputObjectFieldConfig{
+					Type: graphql.Int,
+				},
+				"message": &graphql.InputObjectFieldConfig{
+					Type: graphql.String,
+				},
+			},
+		})
+	}
+	return gql__input_UploadFileResponse
+}
+
+func Gql__input_UploadFileRequest() *graphql.InputObject {
+	if gql__input_UploadFileRequest == nil {
+		gql__input_UploadFileRequest = graphql.NewInputObject(graphql.InputObjectConfig{
+			Name: "Greeter_Input_UploadFileRequest",
+			Fields: graphql.InputObjectConfigFieldMap{
+				"filename": &graphql.InputObjectFieldConfig{
+					Type: graphql.NewNonNull(graphql.String),
+				},
+				"content_type": &graphql.InputObjectFieldConfig{
+					Type: graphql.String,
+				},
+				"content": &graphql.InputObjectFieldConfig{
+					Type: graphql.NewNonNull(graphql.String),
+				},
+			},
+		})
+	}
+	return gql__input_UploadFileRequest
 }
 
 func Gql__input_HelloRequest() *graphql.InputObject {
@@ -230,7 +320,35 @@ func (x *graphql__resolver_Greeter) GetQueries(conn *grpc.ClientConn) graphql.Fi
 
 // GetMutations returns acceptable graphql.Fields for Mutation.
 func (x *graphql__resolver_Greeter) GetMutations(conn *grpc.ClientConn) graphql.Fields {
-	return graphql.Fields{}
+	return graphql.Fields{
+		"uploadFile": &graphql.Field{
+			Type: Gql__type_UploadFileResponse(),
+			Args: graphql.FieldConfigArgument{
+				"filename": &graphql.ArgumentConfig{
+					Type:         graphql.NewNonNull(graphql.String),
+					DefaultValue: "",
+				},
+				"content_type": &graphql.ArgumentConfig{
+					Type: graphql.String,
+				},
+				"content": &graphql.ArgumentConfig{
+					Type: graphql.NewNonNull(graphql.String),
+				},
+			},
+			Resolve: func(p graphql.ResolveParams) (interface{}, error) {
+				var req UploadFileRequest
+				if err := runtime.MarshalRequest(p.Args, &req, false); err != nil {
+					return nil, errors.Wrap(err, "Failed to marshal request for uploadFile")
+				}
+				client := NewGreeterClient(conn)
+				resp, err := client.UploadFile(p.Context, &req)
+				if err != nil {
+					return nil, errors.Wrap(err, "Failed to call RPC UploadFile")
+				}
+				return resp, nil
+			},
+		},
+	}
 }
 
 // GetSubscriptions returns graphql.Fields for Subscription.
@@ -269,7 +387,7 @@ func (x *graphql__resolver_Greeter) GetSubscriptions(conn *grpc.ClientConn) grap
 				return ch, nil
 			},
 			Resolve: func(p graphql.ResolveParams) (interface{}, error) {
-				// raw message, no extra marshalling
+				// raw message, no extra marshaling
 				return p.Source, nil
 			},
 		},

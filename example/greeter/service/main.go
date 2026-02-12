@@ -66,6 +66,27 @@ func (s *Server) StreamGreetings(req *greeter.HelloRequest, stream greeter.Greet
 	return nil
 }
 
+// UploadFile handles a file upload via gRPC, receives file bytes and returns metadata.
+func (s *Server) UploadFile(ctx context.Context, req *greeter.UploadFileRequest) (*greeter.UploadFileResponse, error) {
+	filename := req.GetFilename()
+	if filename == "" {
+		return nil, status.Error(codes.InvalidArgument, "filename is required")
+	}
+
+	content := req.GetContent()
+	contentType := req.GetContentType()
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+
+	return &greeter.UploadFileResponse{
+		Filename:    filename,
+		ContentType: contentType,
+		Size:        int64(len(content)),
+		Message:     fmt.Sprintf("Successfully uploaded %s (%d bytes)", filename, len(content)),
+	}, nil
+}
+
 func main() {
 	conn, err := net.Listen("tcp", ":50051")
 	if err != nil {
