@@ -73,7 +73,7 @@ func Gql__interface_{{ .TypeName }}() *graphql.Interface {
 {{- range .Fields }}
 			{{- if not .IsCyclic }}
 				"{{ .FieldName }}": &graphql.Field{
-					Type: {{ .FieldType $.RootPackage.Name }},
+					Type: {{ .FieldType $.RootPackage }},
 					{{- if .Comment }}
 					Description: ` + "`" + `{{ .Comment }}` + "`" + `,
 					{{- end }}
@@ -91,7 +91,7 @@ func Gql__interface_{{ .TypeName }}() *graphql.Interface {
 
 {{ end }}
 
-{{ range .Types -}}
+{{ range $msg := .Types -}}
 func Gql__type_{{ .TypeName }}() *graphql.Object {
 	if gql__type_{{ .TypeName }} == nil {
 		gql__type_{{ .TypeName }} =  graphql.NewObject(graphql.ObjectConfig{
@@ -111,7 +111,7 @@ func Gql__type_{{ .TypeName }}() *graphql.Object {
 						Args: graphql.FieldConfigArgument{
 						{{- range $query.Args }}
 							"{{ .FieldName }}": &graphql.ArgumentConfig{
-								Type: {{ .FieldTypeInput $.RootPackage.Name }},
+								Type: {{ .FieldTypeInput $.RootPackage }},
 								{{- if .Comment }}
 								Description: ` + "`" + `{{ .Comment }}` + "`" + `,
 								{{- end }}
@@ -155,9 +155,26 @@ func Gql__type_{{ .TypeName }}() *graphql.Object {
 							{{- end }}
 						},
 				},
+				{{- else if .IsOneof }}
+				"{{ .FieldName }}": &graphql.Field{
+					Type: {{ .FieldType $.RootPackage }},
+					{{- if .Comment }}
+					Description: ` + "`" + `{{ .Comment }}` + "`" + `,
+					{{- end }}
+					Resolve: func(p graphql.ResolveParams) (interface{}, error) {
+						src, ok := p.Source.(*{{ $msg.TypeName }})
+						if !ok {
+							return nil, nil
+						}
+						if v, ok := src.Get{{ .OneofGoName }}().(*{{ .WrapperGoType }}); ok {
+							return v.{{ .WrapperFieldGoName }}, nil
+						}
+						return nil, nil
+					},
+				},
 				{{- else }}
 				"{{ .FieldName }}": &graphql.Field{
-					Type: {{ .FieldType $.RootPackage.Name }},
+					Type: {{ .FieldType $.RootPackage }},
 					{{- if .Comment }}
 					Description: ` + "`" + `{{ .Comment }}` + "`" + `,
 					{{- end }}
@@ -190,7 +207,7 @@ func Gql__input_{{ .TypeName }}() *graphql.InputObject {
 					{{- if .Comment }}
 					Description: ` + "`" + `{{ .Comment }}` + "`" + `,
 					{{- end }}
-					Type: {{ .FieldTypeInput $.RootPackage.Name }},
+					Type: {{ .FieldTypeInput $.RootPackage }},
 				},
 {{- end }}
 			},
@@ -231,14 +248,15 @@ func new_graphql_resolver_{{ $service.Name }}(conn *grpc.ClientConn) *graphql__r
 }
 
 // CreateConnection() returns grpc connection which user specified or newly connected and closing function
-func (x *graphql__resolver_{{ $service.Name }}) CreateConnection(ctx context.Context) (*grpc.ClientConn, func(), error) {
+func (x *graphql__resolver_{{ $service.Name }}) CreateConnection(_ context.Context) (*grpc.ClientConn, func(), error) {
 	// If x.conn is not nil, user injected their own connection
 	if x.conn != nil {
 		return x.conn, func() {}, nil
 	}
 
-	// Otherwise, this handler opens connection with specified host
-	conn, err := grpc.DialContext(ctx, x.host, x.dialOptions...)
+	// Otherwise, this handler opens connection with specified host.
+	// NewClient returns immediately; the connection is established lazily on first RPC.
+	conn, err := grpc.NewClient(x.host, x.dialOptions...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -257,7 +275,7 @@ func (x *graphql__resolver_{{ $service.Name }}) GetQueries(conn *grpc.ClientConn
 			Args: graphql.FieldConfigArgument{
 			{{- range .Args }}
 				"{{ .FieldName }}": &graphql.ArgumentConfig{
-					Type: {{ .FieldTypeInput $.RootPackage.Name }},
+					Type: {{ .FieldTypeInput $.RootPackage }},
 					{{- if .Comment }}
 					Description: ` + "`" + `{{ .Comment }}` + "`" + `,
 					{{- end }}
@@ -314,7 +332,7 @@ func (x *graphql__resolver_{{ $service.Name }}) GetMutations(conn *grpc.ClientCo
 			{{- else }}
 			{{- range .Args }}
 				"{{ .FieldName }}": &graphql.ArgumentConfig{
-					Type: {{ .FieldTypeInput $.RootPackage.Name }},
+					Type: {{ .FieldTypeInput $.RootPackage }},
 					{{- if .Comment }}
 					Description: ` + "`" + `{{ .Comment }}` + "`" + `,
 					{{- end }}
@@ -370,7 +388,7 @@ func (x *graphql__resolver_{{ $service.Name }}) GetSubscriptions(conn *grpc.Clie
             Args: graphql.FieldConfigArgument{
             {{- range .Args }}
                 "{{ .FieldName }}": &graphql.ArgumentConfig{
-                    Type: {{ .FieldTypeInput $.RootPackage.Name }},
+                    Type: {{ .FieldTypeInput $.RootPackage }},
                     {{- if .Comment }}
                     Description: ` + "`{{ .Comment }}`" + `,
                     {{- end }}

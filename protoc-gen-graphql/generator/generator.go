@@ -7,16 +7,16 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strings"
 
 	"go/format"
 	"text/template"
 
-	// nolint: staticcheck
-	"github.com/golang/protobuf/proto"
-	descriptor "github.com/golang/protobuf/protoc-gen-go/descriptor"
-	plugin "github.com/golang/protobuf/protoc-gen-go/plugin"
 	"github.com/ysugimoto/grpc-graphql-gateway/graphql"
 	"github.com/ysugimoto/grpc-graphql-gateway/protoc-gen-graphql/spec"
+	"google.golang.org/protobuf/proto"
+	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
+	pluginpb "google.golang.org/protobuf/types/pluginpb"
 )
 
 type Template struct {
@@ -67,13 +67,13 @@ func New(files []*spec.File, args *spec.Params) *Generator {
 	}
 }
 
-func (g *Generator) Generate(tmpl string, fs []string) ([]*plugin.CodeGeneratorResponse_File, error) {
+func (g *Generator) Generate(tmpl string, fs []string) ([]*pluginpb.CodeGeneratorResponse_File, error) {
 	services, err := g.analyzeServices()
 	if err != nil {
 		return nil, err
 	}
 
-	var outFiles []*plugin.CodeGeneratorResponse_File
+	var outFiles []*pluginpb.CodeGeneratorResponse_File
 	for _, f := range g.files {
 		for _, v := range fs {
 			if f.Filename() != v {
@@ -105,9 +105,76 @@ func isDependedGoogleEmptyMessage(m *spec.Message, pkg string) bool {
 	return m.IsDepended(spec.DependTypeMessage, pkg) && spec.IsGooglePackage(m) && m.Name() == "Empty"
 }
 
+// disambiguatePackageNames rewrites the Name on packages that share
+// their Go package name with another import (e.g. two protos both
+// ending with `;v1`) so the generated import block compiles. Returns a
+// Path -> alias map covering only the renamed entries; field rendering
+// consults it via importAlias().
+func disambiguatePackageNames(pkgs []*spec.Package) map[string]string {
+	if len(pkgs) < 2 {
+		return nil
+	}
+	count := map[string]int{}
+	for _, p := range pkgs {
+		count[p.Name]++
+	}
+	taken := map[string]struct{}{}
+	for _, p := range pkgs {
+		if count[p.Name] == 1 {
+			taken[p.Name] = struct{}{}
+		}
+	}
+	aliases := map[string]string{}
+	for _, p := range pkgs {
+		if count[p.Name] == 1 {
+			continue
+		}
+		alias := pickAlias(p, taken)
+		taken[alias] = struct{}{}
+		aliases[p.Path] = alias
+		p.Name = alias
+	}
+	return aliases
+}
+
+func pickAlias(p *spec.Package, taken map[string]struct{}) string {
+	segs := strings.Split(strings.Trim(p.Path, "/"), "/")
+	for n := 2; n <= len(segs); n++ {
+		candidate := sanitizeIdent(strings.Join(segs[len(segs)-n:], "_"))
+		if _, used := taken[candidate]; !used {
+			return candidate
+		}
+	}
+	base := sanitizeIdent(strings.Join(segs, "_"))
+	for i := 2; ; i++ {
+		c := fmt.Sprintf("%s_%d", base, i)
+		if _, used := taken[c]; !used {
+			return c
+		}
+	}
+}
+
+func sanitizeIdent(s string) string {
+	var b strings.Builder
+	for i, r := range s {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '_':
+			b.WriteRune(r)
+		case r >= '0' && r <= '9':
+			if i == 0 {
+				b.WriteRune('_')
+			}
+			b.WriteRune(r)
+		default:
+			b.WriteRune('_')
+		}
+	}
+	return b.String()
+}
+
 // nolint: gocognit, funlen, gocyclo
 func (g *Generator) generateFile(file *spec.File, tmpl string, services []*spec.Service) (
-	*plugin.CodeGeneratorResponse_File,
+	*pluginpb.CodeGeneratorResponse_File,
 	error,
 ) {
 
@@ -246,6 +313,7 @@ func (g *Generator) generateFile(file *spec.File, tmpl string, services []*spec.
 	})
 
 	root := spec.NewPackage(file)
+	root.Aliases = disambiguatePackageNames(uniquePackages)
 	t := &Template{
 		RootPackage: root,
 		Packages:    uniquePackages,
@@ -271,13 +339,13 @@ func (g *Generator) generateFile(file *spec.File, tmpl string, services []*spec.
 
 	// If paths=source_relative option is provided, put generated file relatively
 	if g.args.IsSourceRelative() {
-		return &plugin.CodeGeneratorResponse_File{
+		return &pluginpb.CodeGeneratorResponse_File{
 			Name:    proto.String(fmt.Sprintf("%s.graphql.go", root.GeneratedFilenamePrefix)),
 			Content: proto.String(string(out)),
 		}, nil
 	}
 
-	return &plugin.CodeGeneratorResponse_File{
+	return &pluginpb.CodeGeneratorResponse_File{
 		Name:    proto.String(fmt.Sprintf("%s/%s.graphql.go", root.Path, root.FileName)),
 		Content: proto.String(string(out)),
 	}, nil
@@ -439,7 +507,7 @@ func (g *Generator) analyzeFields(
 
 	for _, f := range fields {
 		switch f.Type() {
-		case descriptor.FieldDescriptorProto_TYPE_MESSAGE:
+		case descriptorpb.FieldDescriptorProto_TYPE_MESSAGE:
 			m := g.getMessage(f.TypeName())
 			if m == nil {
 				return errors.New("failed to resolve field message type: " + f.TypeName())
@@ -468,7 +536,7 @@ func (g *Generator) analyzeFields(
 					return err
 				}
 			}
-		case descriptor.FieldDescriptorProto_TYPE_ENUM:
+		case descriptorpb.FieldDescriptorProto_TYPE_ENUM:
 			e := g.getEnum(f.TypeName())
 			if e == nil {
 				return errors.New("failed to resolve field enum name: " + f.TypeName())

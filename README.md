@@ -294,16 +294,31 @@ To learn more, please see the following resources:
 
 This plugin generates graphql execution code using [graphql-go/graphql](https://github.com/graphql-go/graphql), see that repository in detail.
 
-## Limitations
+## Caveats
 
-This plugin just aims to generate a simple gateway of gRPC.
+### `oneof` mapping
 
-Some of things could be solved and could not be solved.
-The most of limitations come from the IDL's power of expression -- some kind of GraphQL schema feature cannot implement by Protocol Buffers X(
+Protobuf `oneof` is supported, but GraphQL has no native "exactly one
+of" construct for scalar variants, so:
 
-Currently we don't support some Protobuf types:
+- Each variant becomes an independent nullable field on the GraphQL
+  type and input. Clients see all variants and look for the non-null
+  one to know which was set.
+- The schema can't enforce mutual exclusion at the GraphQL layer.
+  Inputs are unmarshaled via canonical proto3 JSON (`protojson`),
+  which **rejects multiple variants** in the same oneof — so the
+  enforcement happens server-side and surfaces as an unmarshal error
+  rather than silently picking a winner.
+- Variant types follow proto3 JSON conventions: `bytes` variants
+  must be base64-encoded strings, enum variants accept their name
+  or number, nested-message variants accept the same nested input
+  shape used elsewhere.
 
-- Builtin `oneof` type
+### Other unsupported types
+
+This plugin aims to generate a simple gateway of gRPC; some Protobuf
+features still don't have a natural GraphQL projection and are not
+yet supported.
 
 ## Contribute
 
